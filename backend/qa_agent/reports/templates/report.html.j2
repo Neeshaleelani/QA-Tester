@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Report: {{ meta.target_url }}</title>
+<style>
+:root {
+  --maroon: {{ theme.MAROON }}; --sage: {{ theme.SAGE }}; --mint: {{ theme.MINT }};
+  --cream: {{ theme.CREAM }}; --critical: {{ theme.CRITICAL }}; --high: {{ theme.HIGH }};
+  --amber: {{ theme.AMBER }};
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cream); color: var(--maroon);
+  font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1, h2, h3 { font-weight: 500; line-height: 1.25; }
+h2 { margin: 0 0 16px; font-size: 1.5rem; }
+a { color: var(--maroon); }
+:focus-visible { outline: 2px solid var(--maroon); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; background: var(--mint); padding: 8px; z-index: 9; }
+.layout { max-width: 1200px; margin: 0 auto; padding: 24px 16px; display: block; }
+main { max-width: 75ch; min-width: 0; }
+section { margin-bottom: 48px; }
+nav.toc { display: none; }
+code, pre, .mono { font: 14px/1.5 "JetBrains Mono", ui-monospace, Consolas, monospace; }
+pre { background: var(--mint); padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+small, .caption { font-size: 13px; }
+
+.banner { display: flex; gap: 12px; align-items: center; border-radius: 8px; padding: 20px 24px; margin: 16px 0 24px; font-size: 1.25rem; }
+.banner .icon { font-size: 1.75rem; }
+.banner.not_ready { background: var(--critical); color: #fff; }
+.banner.ready_with_conditions { background: var(--amber); color: #fff; }
+.banner.ready { background: var(--sage); color: var(--maroon); }
+.notice { background: var(--mint); border-left: 6px solid var(--maroon); padding: 12px 16px; border-radius: 8px; margin: 0 0 16px; }
+.plain { background: var(--mint); border-radius: 8px; padding: 16px; margin: 12px 0; }
+.plain h4 { margin: 0 0 4px; }
+
+.board { display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); margin-bottom: 24px; }
+.stat { background: var(--mint); border-radius: 8px; padding: 12px 16px; }
+.stat b { display: block; font-size: 1.75rem; font-weight: 500; }
+
+.chip { display: inline-flex; gap: 6px; align-items: center; border-radius: 8px; padding: 2px 10px; font-size: 13px; font-weight: 600; border: 1px solid var(--maroon); background: var(--mint); color: var(--maroon); white-space: nowrap; }
+.chip.critical { background: var(--critical); color: #fff; border-color: var(--critical); }
+.chip.high { background: var(--high); color: #fff; border-color: var(--high); }
+.chip.medium { background: var(--amber); color: #fff; border-color: var(--amber); }
+.chip.passed, .chip.tested, .chip.verified { background: var(--sage); }
+
+table { border-collapse: collapse; width: 100%; background: var(--cream); }
+th { background: var(--mint); text-align: left; }
+th, td { padding: 8px 12px; border-bottom: 1px solid var(--maroon); vertical-align: top; }
+.scroll { overflow-x: auto; }
+
+.card { background: var(--cream); border: 1px solid var(--maroon); border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; }
+.card h3 { margin: 0 0 8px; font-size: 1.2rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+details.dev { margin-top: 12px; border-top: 1px dashed var(--maroon); padding-top: 8px; }
+details.dev summary { cursor: pointer; font-weight: 600; }
+.groups h3 { margin: 16px 0 4px; }
+ol, ul { padding-left: 1.25rem; }
+.evidence { font-size: 13px; }
+
+@media (min-width: 768px) { .board { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1200px) {
+  .layout { display: grid; grid-template-columns: 220px 1fr; gap: 48px; }
+  nav.toc { display: block; position: sticky; top: 24px; align-self: start; }
+  nav.toc ol { list-style: none; padding: 0; }
+  nav.toc a { display: block; padding: 4px 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@media print {
+  body { background: #fff; color: #000; }
+  .banner, .chip, .stat, .plain, .notice, pre, th { background: #fff !important; color: #000 !important; border: 1px solid #000 !important; }
+  nav.toc, .skip { display: none; }
+  .card { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#summary">Skip to the summary</a>
+{% macro sev(s) -%}
+<span class="chip {{ s }}"><span aria-hidden="true">{{ icons[s] }}</span> {{ s|capitalize }}</span>
+{%- endmacro %}
+{% macro conf(c) -%}
+<span class="chip {{ c }}"><span aria-hidden="true">{{ icons[c] }}</span> {{ c|capitalize }}</span>
+{%- endmacro %}
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#next">What to do next</a></li>
+    <li><a href="#coverage">What was tested</a></li>
+    <li><a href="#findings">Findings</a></li>
+    <li><a href="#performance">Performance</a></li>
+    <li><a href="#security">Security notes</a></li>
+    <li><a href="#working">What is working well</a></li>
+    <li><a href="#prevent">Preventing repeat problems</a></li>
+    <li><a href="#glossary">Glossary</a></li>
+    <li><a href="#appendix">Appendix</a></li>
+  </ol>
+</nav>
+<main>
+<header>
+  <h1>QA report</h1>
+  <p class="caption">{{ meta.target_url }} · {{ meta.environment }} · run {{ meta.run_id }}</p>
+</header>
+
+<section id="summary" aria-labelledby="h-summary">
+  <h2 id="h-summary">1. Verdict and summary</h2>
+  <div class="banner {{ report.verdict.value }}" role="status">
+    <span class="icon" aria-hidden="true">{{ icons[report.verdict.value] }}</span>
+    <strong>{{ verdict_phrase }}</strong>
+  </div>
+  {% for n in report.notices %}<p class="notice"><strong>Note:</strong> {{ n }}</p>{% endfor %}
+  {% for i in report.unresolved_issues %}
+  <p class="notice"><strong>Review issue still open:</strong> {{ i.detail }}</p>{% endfor %}
+  <div class="plain"><h3>In plain words</h3><p>{{ report.summary }}</p></div>
+  {% set b = report.scoreboard %}
+  <div class="board" role="list" aria-label="Scoreboard">
+    <div class="stat" role="listitem"><b>{{ b.critical }}</b> Critical problems</div>
+    <div class="stat" role="listitem"><b>{{ b.high }}</b> High problems</div>
+    <div class="stat" role="listitem"><b>{{ b.medium }}</b> Medium problems</div>
+    <div class="stat" role="listitem"><b>{{ b.low }}</b> Low problems</div>
+    <div class="stat" role="listitem"><b>{{ b.tests_planned }}</b> Tests planned</div>
+    <div class="stat" role="listitem"><b>{{ b.passed }}</b> Passed</div>
+    <div class="stat" role="listitem"><b>{{ b.failed + b.flaky }}</b> Failed or unstable</div>
+    <div class="stat" role="listitem"><b>{{ b.not_run }}</b> Not run</div>
+  </div>
+</section>
+
+<section id="next" aria-labelledby="h-next">
+  <h2 id="h-next">2. What to do next</h2>
+  {% if report.next_steps %}
+  <div class="groups">
+  {% for group in ["Fix now", "Fix before release", "Fix later"] %}
+    {% set items = report.next_steps|selectattr("group", "equalto", group)|list %}
+    {% if items %}<h3>{{ group }}</h3><ol>
+      {% for s in items %}<li>{{ s.text }} <span class="chip">Effort: {{ s.effort }}</span></li>{% endfor %}
+    </ol>{% endif %}
+  {% endfor %}
+  </div>
+  {% else %}<p>No actions are needed from this run.</p>{% endif %}
+</section>
+
+<section id="coverage" aria-labelledby="h-cov">
+  <h2 id="h-cov">3. What was and was not tested</h2>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Area</th><th scope="col">Coverage</th><th scope="col">Reason</th></tr></thead>
+    <tbody>
+    {% for row in report.coverage %}
+      <tr><th scope="row">{{ row.area }}</th>
+        <td><span class="chip {{ row.coverage.value }}"><span aria-hidden="true">{{ icons[row.coverage.value] }}</span> {{ coverage_label[row.coverage.value] }}</span></td>
+        <td>{{ row.reason or "" }}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+
+<section id="findings" aria-labelledby="h-find">
+  <h2 id="h-find">4. Findings, most serious first</h2>
+  {% for f in report.findings %}
+  <article class="card" id="{{ f.public_key }}">
+    <h3>{{ f.public_key }}: {{ f.title }}</h3>
+    <div class="chips">{{ sev(f.severity.value) }} {{ conf(f.confidence.value) }}
+      <span class="chip">Priority {{ f.priority }}</span><span class="chip">{{ f.area }}</span></div>
+    <div class="plain"><h4>In plain words</h4>
+      <p>{{ f.plain_explanation }}</p><p><strong>Why it matters:</strong> {{ f.business_impact }}</p></div>
+    <details class="dev"><summary>Developer details</summary>
+      <h4>Steps to reproduce</h4><ol>{% for s in f.reproduction_steps %}<li>{{ s }}</li>{% endfor %}</ol>
+      <p><strong>Expected:</strong> {{ f.expected_result }}</p>
+      <p><strong>Actual:</strong> {{ f.actual_result }}</p>
+      <p><strong>Likely cause:</strong> {{ f.developer_notes.likely_cause }}</p>
+      <p><strong>Suggested fix:</strong> {{ f.developer_notes.suggested_fix }}</p>
+      <p><strong>How to verify:</strong> {{ f.developer_notes.how_to_verify }}</p>
+      <p class="evidence"><strong>Evidence:</strong>
+        {% for e in f.evidence_ids %}<code>{{ e }}</code>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}
+        · <strong>Tests:</strong> {{ f.test_ids|join(", ") }}</p>
+    </details>
+  </article>
+  {% else %}
+  <p class="plain"><strong>No problems were found in the tests that ran.</strong>
+    See the coverage table for what was not tested.</p>
+  {% endfor %}
+</section>
+
+<section id="performance" aria-labelledby="h-perf">
+  <h2 id="h-perf">5. Performance and optimisation</h2>
+  <p>Not measured in this release. The performance tester is planned for Release 2.</p>
+</section>
+
+<section id="security" aria-labelledby="h-sec">
+  <h2 id="h-sec">6. Security notes</h2>
+  <p>Not tested in this release. The security tester is planned for Release 2.
+  When it exists, this section is kept separate so access can be restricted.</p>
+</section>
+
+<section id="working" aria-labelledby="h-work">
+  <h2 id="h-work">7. What is working well</h2>
+  {% if report.working_well %}<ul>{% for w in report.working_well %}<li>{{ w }}</li>{% endfor %}</ul>
+  {% else %}<p>No test passed in this run.</p>{% endif %}
+</section>
+
+<section id="prevent" aria-labelledby="h-prev">
+  <h2 id="h-prev">8. Preventing repeat problems</h2>
+  {% if report.recommendations %}<ul>{% for r in report.recommendations %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% else %}<p>No recommendations from this run.</p>{% endif %}
+</section>
+
+<section id="glossary" aria-labelledby="h-gloss">
+  <h2 id="h-gloss">9. Glossary</h2>
+  {% if report.glossary %}<dl>{% for term, meaning in report.glossary.items() %}
+    <dt><strong>{{ term }}</strong></dt><dd>{{ meaning }}</dd>{% endfor %}</dl>
+  {% else %}<p>No technical terms needed explaining.</p>{% endif %}
+</section>
+
+<section id="appendix" aria-labelledby="h-app">
+  <h2 id="h-app">10. Appendix: every test</h2>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Test</th><th scope="col">Type</th><th scope="col">Result</th><th scope="col">Detail</th><th scope="col">Evidence</th></tr></thead>
+    <tbody>
+    {% for t in report.test_log %}
+      <tr><th scope="row">{{ t.test_id }}<br><small>{{ t.title }}</small></th>
+        <td>{{ t.test_type.value }}</td>
+        <td><span class="chip {{ t.status.value }}">{{ t.status.value|replace("_", " ")|capitalize }}</span></td>
+        <td>{{ t.actual_result or t.not_tested_reason or "" }}</td>
+        <td class="mono">{{ t.evidence_ids|join(", ") }}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+</main>
+</div>
+</body>
+</html>
