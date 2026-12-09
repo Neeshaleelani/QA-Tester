@@ -32,41 +32,96 @@ Think of a small QA team where each member has one job:
 
 ## 2. The flow, step by step
 
+```mermaid
+flowchart TD
+    U([You: test my shop's API]) --> P["<b>Planner</b><br/>writes a test plan,<br/>riskiest areas first"]
+    P --> G{{"<b>Approval gate</b> (optional)<br/>run pauses until you decide"}}
+    G -- "reject: re-plan (max 3, then stop)" --> P
+    G -- approve --> T
+
+    subgraph T["Testers run in parallel, each through the safety wrapper"]
+        direction LR
+        A1["API<br/>works today"]
+        A2["Functional<br/>coming"]
+        A3["Security<br/>coming"]
+        A4["Performance<br/>coming"]
+    end
+
+    T --> C["<b>Collect</b><br/>gather every result"]
+    C --> AN["<b>Analyst</b><br/>groups failures into findings;<br/>code sets severity and evidence"]
+    AN --> W["<b>Writer</b><br/>plain-English report"]
+    W --> R{"<b>Reviewer</b><br/>unsupported claims?<br/>hard words?"}
+    R -- "fails: rewrite (max 3 rounds)" --> W
+    R -- "passes, or rounds used up<br/>(then with a visible notice)" --> F["<b>Finalise</b><br/>save the report"]
+    F --> OUT([Report: verdict first,<br/>developer detail after])
+
+    classDef human fill:#D9EFBD,stroke:#450C3F,color:#450C3F;
+    classDef ai fill:#450C3F,stroke:#450C3F,color:#F5FBDA;
+    classDef code fill:#F5FBDA,stroke:#450C3F,color:#450C3F;
+    classDef soon fill:#ffffff,stroke:#999999,color:#666666,stroke-dasharray: 4 3;
+    class U,G,OUT human;
+    class P,W,R ai;
+    class C,AN,F,A1 code;
+    class A2,A3,A4 soon;
 ```
- You                                                                  
-  │  1. "Test my shop's API"  (pick a target + what to test)         
-  ▼                                                                   
-┌──────────┐   2. writes a test plan, risky areas first             
-│ PLANNER  │──────────────────────────────┐                          
-└──────────┘                              ▼                          
-                                 ┌─────────────────┐                  
-                                 │ APPROVAL GATE   │  3. run pauses  
-                                 │ (you say yes/no)│     until you   
-                                 └────────┬────────┘     approve     
-                                          ▼                           
-            4. testers run IN PARALLEL, each through the safety wrapper
-   ┌───────────┬────────────┬─────────────┬──────────────┐            
-   │ API       │ Functional │ Security    │ Performance  │            
-   │ (works)   │ (soon)     │ (soon)      │ (soon)       │            
-   └─────┬─────┴──────┬─────┴──────┬──────┴──────┬───────┘            
-         └────────────┴─────┬──────┴─────────────┘                    
-                            ▼                                         
-                     ┌────────────┐  5. collect all results           
-                     │  COLLECT   │                                   
-                     └─────┬──────┘                                   
-                           ▼                                          
-                     ┌────────────┐  6. groups failures into findings,
-                     │  ANALYST   │     code sets severity & evidence 
-                     └─────┬──────┘                                   
-                           ▼                                          
-              ┌─────────────────────────┐                             
-              │ WRITER  ⇄  REVIEWER     │  7. write → check → rewrite 
-              │ (max 3 rewrite rounds)  │     (max 3 rounds)          
-              └────────────┬────────────┘                             
-                           ▼                                          
-                     ┌────────────┐  8. saved report: verdict first,  
-                     │  FINALISE  │     developer detail after        
-                     └────────────┘                                   
+
+Colour key: **dark maroon** = the AI writes or judges here, **cream** = plain code,
+**green** = a human or the final output, **dashed grey** = not built yet.
+
+### The life of a run
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued
+    queued --> planning
+    planning --> awaiting_approval: plan saved
+    awaiting_approval --> running: approved
+    awaiting_approval --> planning: rejected, re-plan
+    awaiting_approval --> stopped: rejected 3 times
+    planning --> running: approval not required
+    running --> analysing
+    analysing --> writing
+    writing --> reviewing
+    reviewing --> writing: needs a rewrite
+    reviewing --> complete: passed, or 3 rewrites used
+    planning --> failed
+    running --> stopped: stop button or budget reached
+    complete --> [*]
+    failed --> [*]
+    stopped --> [*]
+```
+
+### Who talks to whom (one run)
+
+```mermaid
+sequenceDiagram
+    actor L as QA lead
+    participant API as FastAPI
+    participant S as RunService
+    participant G as LangGraph agents
+    participant M as Model (Groq or Claude)
+    participant W as Safety wrapper
+    participant X as Target system
+
+    L->>API: POST /runs
+    API->>S: start run in the background
+    S->>G: planner
+    G->>M: write a test plan
+    M-->>G: plan (checked against the schema)
+    G-->>L: paused, awaiting approval
+    L->>API: POST /runs/id/plan/approve
+    S->>G: resume
+    loop every test case
+        G->>M: write the check
+        G->>W: call the target
+        W->>X: request (allowlisted host only)
+        X-->>W: response
+        W-->>G: summary + hashed evidence
+    end
+    G->>M: analyse, write, review
+    G-->>S: report saved
+    L->>API: GET /runs/id/report
+    API-->>L: verdict first, then findings
 ```
 
 **In one sentence:** *request → plan → you approve → tests run → findings → report → review → done.*
@@ -86,32 +141,48 @@ If a tester is not built yet (browser, security, performance), the report says
 
 ## 3. Architecture (how the code is organised)
 
-```
-┌──────────────────────────── React UI (planned) ────────────────────────────┐
-│  login · targets · new run · approve plan · live progress · report         │
-└──────────────────────────────────┬──────────────────────────────────────────┘
-                                   │  HTTPS + bearer token (REST + live events)
-┌──────────────────────────────────▼──────────────────────────────────────────┐
-│ FastAPI  (backend/qa_agent/api)        roles: admin · qa_lead · developer · viewer │
-└──────────────────────────────────┬──────────────────────────────────────────┘
-                                   │
-┌──────────────────────────────────▼──────────────────────────────────────────┐
-│ RunService   runs the graph in the background, saves progress after every   │
-│              step, resumes unfinished runs after a crash or restart         │
-└───────┬───────────────────────────────────────────────────────────┬─────────┘
-        │                                                           │
-┌───────▼─────────────┐   ┌────────────────────┐        ┌───────────▼─────────┐
-│ LangGraph agents    │──▶│ LLM interface      │        │ SQLite database     │
-│ planner · testers · │   │  ├─ Groq (free)    │        │ runs, plans, finds, │
-│ analyst · writer ·  │   │  ├─ Claude         │        │ reports, events     │
-│ reviewer            │   │  └─ Fake (tests)   │        ├─────────────────────┤
-└───────┬─────────────┘   └────────────────────┘        │ Object store (files)│
-        │ every tool call                                │ evidence + reports, │
-┌───────▼─────────────────────────────────────┐         │ SHA-256 verified    │
-│ SAFETY WRAPPER (the only door to the world) │         └─────────────────────┘
-└───────┬─────────────────────────────────────┘
-        ▼
-   Your target system  (only hosts on the allowlist)
+```mermaid
+flowchart TB
+    UI["<b>React UI</b> (planned)<br/>login, targets, new run, approve plan,<br/>live progress, report"]
+    API["<b>FastAPI</b><br/>REST routes, bearer-token auth<br/>roles: admin, qa_lead, developer, viewer"]
+    SVC["<b>RunService</b><br/>runs the graph in the background,<br/>saves progress after every step,<br/>resumes unfinished runs after a crash"]
+
+    subgraph BRAIN["Agents"]
+        AG["<b>LangGraph agents</b><br/>planner, testers, analyst,<br/>writer, reviewer"]
+        LLM["<b>LLM interface</b>"]
+        GROQ["Groq (free)"]
+        CL["Claude"]
+        FK["Fake (tests)"]
+        AG --> LLM
+        LLM --> GROQ
+        LLM --> CL
+        LLM --> FK
+    end
+
+    subgraph STORE["Storage"]
+        DB[("<b>SQLite</b><br/>runs, plans, findings,<br/>reports, events")]
+        OBJ[("<b>Object store</b><br/>evidence and reports,<br/>SHA-256 verified")]
+        CK[("<b>Checkpoints</b><br/>lets a crashed run resume")]
+    end
+
+    SAFE{{"<b>SAFETY WRAPPER</b><br/>the only door to the outside world"}}
+    TGT["<b>Target system</b><br/>only hosts on the allowlist"]
+
+    UI -- "HTTPS + token" --> API --> SVC --> AG
+    SVC --> DB
+    SVC --> CK
+    AG -- every tool call --> SAFE --> TGT
+    SAFE --> OBJ
+    SAFE --> DB
+
+    classDef maroon fill:#450C3F,stroke:#450C3F,color:#F5FBDA;
+    classDef cream fill:#F5FBDA,stroke:#450C3F,color:#450C3F;
+    classDef green fill:#D9EFBD,stroke:#450C3F,color:#450C3F;
+    classDef soon fill:#ffffff,stroke:#999999,color:#666666,stroke-dasharray: 4 3;
+    class AG,LLM,SAFE maroon;
+    class API,SVC,GROQ,CL,FK cream;
+    class DB,OBJ,CK,TGT green;
+    class UI soon;
 ```
 
 ### Folder map
@@ -159,14 +230,19 @@ report lists whatever did not run.
 The screens map one-to-one onto API calls that already exist, so the UI is a thin layer.
 Palette: Maroon `#450C3F`, Sage `#B9D175`, Mint `#D9EFBD`, Cream `#F5FBDA`.
 
-```
- ┌─────────┐   ┌───────────┐   ┌───────────┐   ┌──────────────┐   ┌───────────┐   ┌──────────┐
- │ 1 Login │──▶│ 2 Targets │──▶│ 3 New run │──▶│ 4 Review plan│──▶│ 5 Live    │──▶│ 6 Report │
- │ (token) │   │ list/add  │   │ scope +   │   │ approve or   │   │ progress  │   │ verdict, │
- │         │   │ allowlist │   │ budget    │   │ reject       │   │ timeline  │   │ findings │
- └─────────┘   └───────────┘   └───────────┘   └──────────────┘   └───────────┘   └────┬─────┘
-                                                                                       ▼
-                                                                          7 Evidence · Export HTML
+```mermaid
+flowchart LR
+    S1["<b>1 Login</b><br/>paste a token"] --> S2["<b>2 Targets</b><br/>list or add;<br/>must be allowlisted"]
+    S2 --> S3["<b>3 New run</b><br/>what to test<br/>+ optional budget"]
+    S3 --> S4["<b>4 Review plan</b><br/>approve or reject"]
+    S4 --> S5["<b>5 Live progress</b><br/>timeline; stop button"]
+    S5 --> S6["<b>6 Report</b><br/>verdict, findings,<br/>test log"]
+    S6 --> S7["<b>7 Evidence / Export</b><br/>proof for a finding;<br/>download HTML"]
+
+    classDef screen fill:#450C3F,stroke:#450C3F,color:#F5FBDA;
+    classDef done fill:#B9D175,stroke:#450C3F,color:#450C3F;
+    class S1,S2,S3,S4,S5 screen;
+    class S6,S7 done;
 ```
 
 | Screen | What the user does | API it calls | Who can |
