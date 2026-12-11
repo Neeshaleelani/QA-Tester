@@ -6,6 +6,29 @@ kinds of people can read:
 - **Managers** get the answer first: *Ready to ship? Yes / Not yet / Not ready*, in plain English.
 - **Developers** get the detail after it: steps to reproduce, evidence, likely cause.
 
+## Live demo
+
+**Try it here:** https://qa-tester-production-5e534c1d.up.railway.app/
+
+Paste this access token on the login page:
+
+```
+qa-neesha-8f3k29xz
+```
+
+How to try it:
+
+1. Log in with the token above.
+2. Pick a site in **New analysis** (or add a new one you own), choose what to test, and press **Start analysis**.
+3. Watch the agent team work live, then read the report: the verdict first, the details after.
+4. Optional: add a public GitHub repository link and tick **Code** to scan the source code too.
+
+Notes about the hosted demo:
+
+- It is a demo, so please only test sites you own or have permission to test. A good practice site is https://the-internet.herokuapp.com.
+- The real-browser tester needs Chromium, which is not installed on the host. Browser tests show as "Not tested"; the API, security, speed and code testers all work.
+- It runs on a free AI model with a small budget per run, and saved runs may be cleared when the app is redeployed.
+
 Design documents live in [docs/](docs/) (see the [document index](#design-documents) below). We build **Release 1 (MVP)** from the Product Requirements.
 
 ---
