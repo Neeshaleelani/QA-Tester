@@ -1,45 +1,22 @@
-# 10-Minute Presentation Script: QA Testing Agent
+# QA Testing Agent
 
-Language: Roman Urdu + simple English. Audience: non-technical log aur beginner developers.
-Order: **High level (kya aur kyun) → Middle (flow, agents) → Low level (tools, database) → Report.**
-Har section ke saath time likha hai. Total: about 10 minutes (~1400 words).
+## 1. Problem aur idea
 
-Tip: har section mein pehle **"Bolna hai"** parho, phir **"Dikhana hai"** (slide ya diagram jo docs mein hai).
+"Assalam o Alaikum. my project is a  **QA Testing Agent**.
 
----
+When a company make a website, they test it before release: just like button chal raha hai? login theek hai? site slow to nahi? koi security hole to nahi? Is kaam ko **QA** (Quality Assurance) kehte hain. Yeh kaam slow hai aur mehnat wala hai.
 
-## 1. Opening: problem aur idea (0:00 – 1:00)
-
-**Bolna hai:**
-
-"Assalam o Alaikum. Aaj main aap ko ek project dikhane wala hoon: **QA Testing Agent**.
-
-Pehle ek sawal. Jab ek company website banati hai, to release se pehle koi na koi usay **test** karta hai: button chal raha hai? login theek hai? site slow to nahi? koi security hole to nahi? Is kaam ko **QA** (Quality Assurance) kehte hain. Yeh kaam slow hai aur mehnat wala hai.
-
-Hamara idea simple hai: **ek AI ki chhoti si QA team**, jo website ko test kare, aur aakhir mein **sirf ek report** de. Us report ko do log parh sakte hain:
+My simple idea: **ek AI ki chhoti si QA team**, jo website ko test kare, aur aakhir mein **sirf ek report** de. Us report ko do log parh sakte hain:
 
 - **Manager**: usay sirf jawab chahiye, *'Ready to ship? Haan, abhi nahi, ya bilkul nahi.'*
 - **Developer**: usay detail chahiye, *'kahan toota, kaise dobara karun, wajah kya hai.'*"
 
-**Dikhana hai:** README ka pehla paragraph.
-
----
-
-## 2. Golden rule (1:00 – 1:45)
-
-**Bolna hai:**
-
-"Is project ka sab se zaroori usool yeh hai:
-
-> **AI proposes, code decides.** (AI sujhata hai, code faisla karta hai.)
-
-Matlab AI sirf **alfaaz** likhta hai aur **plan** banata hai. Lekin **facts**, yani kaunsi site touch hogi, kitne test pass hue, verdict kya hai, saboot kya hai, yeh sab **normal Python code** tay karta hai.
+> **AI proposes, code decides.**
 
 Kyun? Kyunke AI kabhi kabhi jhoot bol deta hai (isay *hallucination* kehte hain). Is design se AI na koi jhoota 'pass' likh sakta hai, na safety check skip kar sakta hai, aur na bina saboot ke koi bug claim kar sakta hai."
 
 **Dikhana hai:** High Level Design, section 1 (design goals).
 
----
 
 ## 3. Poora flow, high level (1:45 – 3:30)
 
