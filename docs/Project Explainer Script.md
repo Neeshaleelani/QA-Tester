@@ -1,12 +1,6 @@
 # QA Testing Agent: Explainer Script
 
-Yeh script aap kisi ko bhi project samjhane ke liye bol ya padh sakte hain
-(teacher, dost, manager, interview). Har hissa 1 se 2 minute ka hai.
-Jo cheezein abhi nahi bani, woh saaf likhi hain, taake aap kisi ke saamne jhoot na bolein.
-
----
-
-## 1. Project kya hai? (30 second)
+## 1. Project kya hai? 
 
 > "Meri project ek **AI QA Testing Agent** hai.
 > Aap usay ek website ya API ka address dete hain. Woh khud test plan banata hai,
