@@ -33,7 +33,7 @@ def main() -> None:
         data_dir=data, api_tokens=TOKENS, rate_limit_interval_s=0, app_name="QA Agent (demo)"
     )
     tool, _ = fake_http_tool()
-    app = create_app(settings, llm=scripted_llm(), http_tool=tool)
+    app = create_app(settings, llm=scripted_llm(), http_tool=tool, recon=False)
     target = app.state.repos.targets.create(
         name="Demo shop",
         base_url="https://shop.test",

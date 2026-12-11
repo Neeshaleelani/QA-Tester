@@ -11,6 +11,7 @@ from typing import Any
 
 from qa_agent.graph.deps import GraphDeps
 from qa_agent.graph.nodes.common import NodeFailed, Tally, call_llm, traced
+from qa_agent.graph.nodes.tester_common import announce_result
 from qa_agent.graph.state import RunState
 from qa_agent.models.checks import ApiCheck
 from qa_agent.models.enums import TestStatus, TestType
@@ -99,6 +100,7 @@ def make_api_tester(deps: GraphDeps):
         for case in (c for c in state["plan"].test_cases if c.test_type == TestType.API):
             if stopped:
                 results.append(_not_tested(case.id, stopped))
+                announce_result(deps, state["run_id"], "api", case, results[-1])
                 continue
             try:
                 check = call_llm(
@@ -129,6 +131,7 @@ def make_api_tester(deps: GraphDeps):
                     AgentError(agent="api", message=str(exc), affected_test_ids=[case.id])
                 )
                 results.append(_not_tested(case.id, "tester could not interpret this test case"))
+            announce_result(deps, state["run_id"], "api", case, results[-1])
 
         return {"test_results": results, "errors": errors, "budget_used": tally.as_usage()}
 

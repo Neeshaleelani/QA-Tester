@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from qa_agent.models.enums import Environment, RunStatus, TestType, Verdict
-from qa_agent.models.request import HttpUrlStr
+from qa_agent.models.request import GithubRepoStr, HttpUrlStr
 
 
 class _Out(BaseModel):
@@ -62,6 +62,7 @@ class TargetIn(BaseModel):
     environment: Environment  # "production" is rejected here, so it can never be stored
     auth_secret_ref: str | None = None
     notes: str | None = None
+    repo_url: GithubRepoStr | None = None
     is_allowlisted: bool = False
     allow_destructive: bool = False
 
@@ -72,6 +73,7 @@ class TargetPatch(BaseModel):
     environment: Environment | None = None
     auth_secret_ref: str | None = None
     notes: str | None = None
+    repo_url: GithubRepoStr | None = None
     is_allowlisted: bool | None = None
     allow_destructive: bool | None = None
 
@@ -85,6 +87,7 @@ class TargetOut(_Out):
     allow_destructive: bool
     auth_secret_ref: str | None
     notes: str | None
+    repo_url: str | None = None
 
 
 class EvidenceOut(_Out):

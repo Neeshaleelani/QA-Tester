@@ -108,6 +108,9 @@ class RunService:
         if not target.is_allowlisted:
             raise Forbidden("target is not allowlisted; ask an admin to approve it")
 
+        if TestType.CODE in new.scope and not target.repo_url:
+            raise InvalidRequest("this target has no repo_url, so the code scan cannot run")
+
         token_budget = new.token_budget or self._settings.default_token_budget
         call_budget = new.tool_call_budget or self._settings.default_tool_call_budget
         if token_budget > self._settings.max_token_budget:
@@ -194,6 +197,7 @@ class RunService:
             credentials_ref=target.auth_secret_ref,
             budgets=Budgets(token_budget=run.token_budget, tool_call_budget=run.tool_call_budget),
             approval_required=run.approval_required,
+            repo_url=target.repo_url,
         )
 
     def _ensure_context(self, run: RunRow) -> TestRequest:
@@ -210,6 +214,7 @@ class RunService:
                 request,
                 frozenset({host.lower()}) if target.is_allowlisted else frozenset(),
                 allow_destructive=target.allow_destructive,
+                repo_hosts=frozenset({"github.com"}) if target.repo_url else frozenset(),
             )
             ctx.budget.tokens_used = run.tokens_used  # carry spend across a restart
             ctx.budget.tool_calls_used = run.tool_calls_used
@@ -252,7 +257,7 @@ class RunService:
                 if "__interrupt__" in update:
                     paused = True
                     continue
-                self._sync(run_id, config)
+                self._sync_live(run_id, update)
             self._sync(run_id, config)
             if not paused:
                 self._finish(run_id, config)
@@ -265,6 +270,30 @@ class RunService:
                 error=f"{type(exc).__name__}: {exc}",
             )
             self._repos.runs.finish(run_id, RunStatus.FAILED, None, f"{type(exc).__name__}: {exc}")
+
+    def _sync_live(self, run_id: str, update: dict[str, Any]) -> None:
+        """Keep the run record current while the graph runs.
+
+        ``get_state`` is one step behind during streaming (the checkpoint of a node is
+        written after its update is delivered), so a long tester would leave the record
+        showing the start of the run. The node's own update, plus the live budget counters,
+        are always current. ``_sync`` still writes the exact final state afterwards.
+        """
+        ctx = self._deps.contexts.get(run_id)
+        fields: dict[str, Any] = {}
+        if ctx:
+            fields["tokens_used"] = ctx.budget.tokens_used
+            fields["tool_calls_used"] = ctx.budget.tool_calls_used
+        stopped = bool(ctx and ctx.stop_event.is_set())
+        for out in update.values():
+            if not isinstance(out, dict):
+                continue
+            if out.get("status") and not stopped:  # never overwrite a stop request
+                fields["status"] = out["status"]
+            if out.get("plan") is not None:
+                self._repos.plans.save_draft(run_id, out.get("plan_round", 1), out["plan"])
+        if fields:
+            self._repos.runs.sync(run_id, **fields)
 
     def _sync(self, run_id: str, config: dict[str, Any]) -> None:
         values = self._graph.get_state(config).values

@@ -47,8 +47,20 @@ def install_triggers(engine: sa.Engine) -> None:
             )
 
 
+def add_missing_columns(engine: sa.Engine) -> None:
+    """create_all never alters an existing table, so add columns introduced later.
+    A stop-gap until Alembic migrations replace it."""
+    inspector = sa.inspect(engine)
+    if "targets" in inspector.get_table_names():
+        have = {c["name"] for c in inspector.get_columns("targets")}
+        if "repo_url" not in have:
+            with engine.begin() as conn:
+                conn.execute(sa.text("ALTER TABLE targets ADD COLUMN repo_url TEXT"))
+
+
 def init_db(engine: sa.Engine) -> None:
     Base.metadata.create_all(engine)  # Alembic replaces this before production
+    add_missing_columns(engine)
     install_triggers(engine)
 
 

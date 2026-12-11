@@ -38,6 +38,7 @@ def make_reviewer(deps: GraphDeps):
                         "scoreboard": report.scoreboard.model_dump(),
                         "coverage": [c.model_dump(mode="json") for c in report.coverage],
                     },
+                    "glossary": report.glossary,  # terms listed here ARE explained
                     "summary": report.summary,
                     "next_steps": [s.model_dump() for s in report.next_steps],
                     "recommendations": report.recommendations,

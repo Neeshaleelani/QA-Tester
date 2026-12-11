@@ -7,9 +7,11 @@ server) can run the real system with a scripted model and a fake target.
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from qa_agent.api.routes import router
@@ -23,6 +25,7 @@ from qa_agent.llm.factory import build_llm
 from qa_agent.services.run_service import RunService, ServiceError
 from qa_agent.storage.object_store import LocalObjectStore
 from qa_agent.tools.http_client import make_http_client
+from qa_agent.tools.repo_scanner import make_repo_scanner
 from qa_agent.tools.safety import RateLimiter, SafetyWrapper
 from qa_agent.tools.safety.wrapper import SecretProvider, ToolFn
 from qa_agent.tools.secrets import EnvSecretProvider
@@ -33,6 +36,9 @@ def create_app(
     *,
     llm: LLM | None = None,
     http_tool: ToolFn | None = None,
+    browser_tool: ToolFn | None = None,
+    repo_tool: ToolFn | None = None,
+    recon: bool = True,
     secrets: SecretProvider | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
@@ -55,6 +61,9 @@ def create_app(
         wrapper=wrapper,
         events=SqlEventSink(repos),
         http_tool=http_tool or make_http_client(),
+        browser_tool=browser_tool,
+        repo_tool=repo_tool or make_repo_scanner(),
+        recon=recon,
         report_store=SqlReportStore(repos, objects),
     )
     # Checkpoints live in their own SQLite file; they are what lets a crashed run resume.
@@ -69,6 +78,8 @@ def create_app(
         service.resume_unfinished()  # pick up anything a crash left half done
         yield
         service.close()
+        if (close := getattr(browser_tool, "close", None)) is not None:
+            close()  # frees the browser's memory
         checkpoint_db.close()
         engine.dispose()
 
@@ -86,5 +97,10 @@ def create_app(
     @app.get("/health", tags=["system"])
     def health() -> dict[str, str | bool]:
         return {"status": "ok", "app": settings.app_name, "llm_configured": service.llm_configured}
+
+    # The React UI (frontend/dist) is served by this same process: nothing else to run.
+    dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    if dist.is_dir():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="ui")
 
     return app

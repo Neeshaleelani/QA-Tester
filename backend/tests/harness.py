@@ -11,7 +11,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from qa_agent.graph import GraphDeps, build_graph, initial_state
 from qa_agent.llm import FakeLLM
 from qa_agent.models.analysis import AnalystOutput
-from qa_agent.models.checks import ApiCheck
+from qa_agent.models.checks import ApiCheck, FunctionalCheck, PerfCheck, SecurityCheck
 from qa_agent.models.plan import TestPlan
 from qa_agent.models.report import ReportNarrative, Review
 from qa_agent.models.request import TestRequest
@@ -50,6 +50,8 @@ PLAN = {
     ],
     "selected_testers": ["api", "functional", "security"],
 }
+
+HOME_CHECK = {"method": "GET", "path": "/", "expected_status": 200}  # for ids not in CHECKS
 
 # What the scripted "API tester LLM" returns for each case id.
 CHECKS = {
@@ -121,18 +123,34 @@ class Harness:
     seen_requests: list[httpx.Request] = field(default_factory=list)
     _n: int = 0
 
-    def start(self, *, approval=False, scope=("api", "functional"), budgets=None, creds=None):
+    def start(
+        self,
+        *,
+        approval=False,
+        scope=("api", "functional"),
+        budgets=None,
+        creds=None,
+        target=TARGET,
+        host="shop.test",
+        repo_url=None,
+    ):
         self._n += 1
         run_id = f"run-{self._n}"
         request = TestRequest(
-            target_url=TARGET,
+            target_url=target,
             environment="staging",
             scope=list(scope),
             approval_required=approval,
             credentials_ref=creds,
+            repo_url=repo_url,
             **({"budgets": budgets} if budgets else {}),
         )
-        self.deps.register_run(run_id, request, frozenset({"shop.test"}))
+        self.deps.register_run(
+            run_id,
+            request,
+            frozenset({host}),
+            repo_hosts=frozenset({"github.com"}) if repo_url else frozenset(),
+        )
         config = {"configurable": {"thread_id": run_id}}
         result = self.graph.invoke(initial_state(run_id, request), config)
         return run_id, config, result
@@ -165,11 +183,19 @@ def scripted_llm(
     analyst_handler=None,
     writer_handler=None,
     reviewer_handler=None,
+    security_handler=None,
+    perf_handler=None,
+    functional_handler=None,
 ) -> FakeLLM:
     return FakeLLM(
         {
             TestPlan: plan_handler or (lambda user: PLAN),
-            ApiCheck: check_handler or (lambda user: CHECKS[json.loads(user)["id"]]),
+            ApiCheck: check_handler
+            or (lambda user: CHECKS.get(json.loads(user)["id"], HOME_CHECK)),
+            SecurityCheck: security_handler
+            or (lambda user: {"check_ids": ["security_headers", "exposed_files"]}),
+            PerfCheck: perf_handler or (lambda user: {"path": "/api/items"}),
+            FunctionalCheck: functional_handler or (lambda user: {"path": "/"}),
             AnalystOutput: analyst_handler or default_analyst,
             ReportNarrative: writer_handler or default_writer,
             Review: reviewer_handler or default_reviewer,
@@ -192,6 +218,10 @@ def fake_http_tool(server=None):
 def build_harness(
     *,
     server: Callable[[httpx.Request], httpx.Response] | None = None,
+    browser_tool=None,
+    repo_tool=None,
+    recon=False,
+    timeout_s=5,
     **handlers: Callable[[str], object] | None,
 ) -> Harness:
     """Handlers: plan_handler, check_handler, analyst_handler, writer_handler, reviewer_handler."""
@@ -203,11 +233,19 @@ def build_harness(
         evidence=evidence,
         events=events,
         rate_limiter=RateLimiter(0),
-        timeout_s=5,
+        timeout_s=timeout_s,
         max_retries=2,
         backoff_s=0,
         sleep=lambda s: None,
     )
-    deps = GraphDeps(llm=llm, wrapper=wrapper, events=events, http_tool=http_tool)
+    deps = GraphDeps(
+        llm=llm,
+        wrapper=wrapper,
+        events=events,
+        http_tool=http_tool,
+        browser_tool=browser_tool,
+        repo_tool=repo_tool,
+        recon=recon,
+    )
     graph = build_graph(deps, checkpointer=MemorySaver())
     return Harness(deps, graph, llm, events, evidence, seen)

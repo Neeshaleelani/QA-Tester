@@ -19,6 +19,7 @@ class TestType(StrEnum):
     API = "api"
     SECURITY = "security"
     PERFORMANCE = "performance"
+    CODE = "code"  # static scan of the site's source repository; never runs the code
 
 
 class Severity(StrEnum):

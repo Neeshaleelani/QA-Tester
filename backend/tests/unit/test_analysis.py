@@ -280,3 +280,15 @@ def test_code_fills_in_glossary_terms_the_model_used_but_did_not_explain():
     assert "endpoint" not in report.glossary  # not duplicated under another case
     assert "regression" in report.glossary  # code added the missing one
     assert not [i for i in check_report(report) if "glossary" in i.detail]
+
+
+def test_a_failed_guess_can_never_produce_a_verified_finding():
+    guess = make_case("TC-1").model_copy(update={"title": "Checkout page loads (assumed)"})
+    result = make_result("TC-1", TestStatus.FAILED)
+    draft = make_draft(["TC-1"], confidence="verified")
+    (finding,) = build_findings([draft], [result], {"TC-1": guess})
+    assert finding.confidence == Confidence.SUSPECTED  # the feature may simply not exist
+    assert "assumed the feature exists" in finding.plain_explanation
+
+    (finding,) = build_findings([draft], [result], {"TC-1": make_case("TC-1")})
+    assert finding.confidence == Confidence.VERIFIED

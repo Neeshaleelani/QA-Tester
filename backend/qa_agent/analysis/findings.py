@@ -5,7 +5,9 @@ or may invent things, so code enforces the trust rules from the design:
 
 * a finding must be backed by a test that actually failed or was flaky;
 * its evidence ids come from those tests, never from the model's claim;
-* it is Verified only when every backing test failed and evidence exists;
+* it is Verified only when every backing test failed, evidence exists, and no backing test
+  was based on an assumption about the site ("(assumed)" in its title): a failed guess
+  may mean the feature simply does not exist;
 * duplicates are merged, and every failed test ends up in some finding;
 * the public key (QA-001...) and priority are assigned here, by rank.
 """
@@ -20,6 +22,21 @@ from qa_agent.models.results import TestResult
 
 _SEVERITY_RANK = {Severity.CRITICAL: 0, Severity.HIGH: 1, Severity.MEDIUM: 2, Severity.LOW: 3}
 _OBSERVED_PROBLEMS = {TestStatus.FAILED, TestStatus.FLAKY}
+ASSUMED_NOTE = " Note: this check assumed the feature exists; please confirm it really does."
+
+
+HEURISTIC_NOTE = (
+    " Note: this came from a pattern check on the code and may be a false alarm;"
+    " please confirm it by reading the code."
+)
+
+
+def is_assumed(case: TestCase | None) -> bool:
+    return case is not None and "(assumed)" in case.title.lower()
+
+
+def is_heuristic(case: TestCase | None) -> bool:
+    return case is not None and "(heuristic)" in case.title.lower()
 
 
 def problem_results(results: list[TestResult]) -> list[TestResult]:
@@ -106,17 +123,22 @@ def build_findings(
     for m in merged:
         evidence = sorted({e for t in m["tests"] for e in by_id[t].evidence_ids})
         all_failed = all(observed[t].status == TestStatus.FAILED for t in m["tests"])
-        verified = m["wants_verified"] and all_failed and bool(evidence)
-        built.append((m["draft"], m["tests"], evidence, verified))
+        assumed = any(is_assumed(cases.get(t)) for t in m["tests"])
+        heuristic = any(is_heuristic(cases.get(t)) for t in m["tests"])
+        verified = (
+            m["wants_verified"] and all_failed and bool(evidence) and not assumed and not heuristic
+        )
+        note = ASSUMED_NOTE if assumed else (HEURISTIC_NOTE if heuristic else "")
+        built.append((m["draft"], m["tests"], evidence, verified, note))
 
     built.sort(key=lambda b: (_SEVERITY_RANK[b[0].severity], not b[3], b[1][0]))
     findings = []
-    for rank, (d, tests, evidence, verified) in enumerate(built, start=1):
+    for rank, (d, tests, evidence, verified, note) in enumerate(built, start=1):
         findings.append(
             Finding(
                 public_key=f"QA-{rank:03d}",
                 title=d.title,
-                plain_explanation=d.plain_explanation,
+                plain_explanation=d.plain_explanation + note,
                 business_impact=d.business_impact,
                 severity=d.severity,
                 priority=rank,

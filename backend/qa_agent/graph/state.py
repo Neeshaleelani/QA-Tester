@@ -10,12 +10,14 @@ using each field's rule.
 import operator
 from typing import Annotated, TypedDict
 
+from qa_agent.models.code import CodeScan
 from qa_agent.models.enums import RunStatus
 from qa_agent.models.finding import Finding
 from qa_agent.models.plan import TestPlan
 from qa_agent.models.report import Report, Review
 from qa_agent.models.request import TestRequest
 from qa_agent.models.results import AgentError, TestResult
+from qa_agent.models.site import SiteSnapshot
 
 
 class BudgetUsed(TypedDict):
@@ -39,6 +41,8 @@ class RunState(TypedDict, total=False):
     request: TestRequest
     # replace: last writer wins
     status: RunStatus
+    site_snapshot: SiteSnapshot | None  # written only by recon
+    code_scan: CodeScan | None  # written only by the code_scan node
     plan: TestPlan | None
     plan_approved: str | None  # "yes" | "edited" | "no"
     plan_feedback: str | None
@@ -59,6 +63,8 @@ def initial_state(run_id: str, request: TestRequest) -> RunState:
         "run_id": run_id,
         "request": request,
         "status": RunStatus.QUEUED,
+        "site_snapshot": None,
+        "code_scan": None,
         "plan": None,
         "plan_approved": None,
         "plan_feedback": None,

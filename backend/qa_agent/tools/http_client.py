@@ -15,7 +15,8 @@ from qa_agent.models.enums import EvidenceKind
 from qa_agent.tools.safety import ToolRaw, ToolRequest, TransientToolError
 from qa_agent.tools.safety.wrapper import ToolFn
 
-MAX_BODY_CHARS = 5000
+MAX_BODY_CHARS = 5000  # stored as evidence
+FACTS_BODY_CHARS = 60_000  # handed to code that parses the page (recon, security rules)
 
 
 def make_http_client(
@@ -56,7 +57,14 @@ def make_http_client(
             kind=EvidenceKind.RESPONSE,
             content=json.dumps(evidence, indent=2),
             summary=f"{request.method} {request.url} -> {response.status_code} in {elapsed_ms}ms",
-            facts={"status": response.status_code, "elapsed_ms": elapsed_ms},
+            facts={
+                "status": response.status_code,
+                "elapsed_ms": elapsed_ms,
+                # Observations the security tester judges in code (never by the model).
+                "headers": {k.lower(): v for k, v in response.headers.items()},
+                "set_cookies": response.headers.get_list("set-cookie"),
+                "body": response.text[:FACTS_BODY_CHARS],
+            },
         )
 
     return http_client

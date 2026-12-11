@@ -5,6 +5,9 @@ Basic automatic checks (verdict stated, evidence links, glossary) have already p
 `verified_facts` holds the verdict, the test counts and the coverage table. Code computed
 them from saved results, so they are true: never ask for evidence for a number or a
 coverage statement that matches `verified_facts`. Only flag one that CONTRADICTS it.
+`glossary` explains technical terms for the reader. A technical term that appears in
+`glossary` is already explained: never flag it as unclear wording. Flag wording only when
+a hard term is used and is NOT in `glossary`.
 Look for what rules cannot see:
 - a claim in the summary that no finding supports,
 - wording a non-technical manager would not understand,

@@ -284,3 +284,57 @@ def test_without_a_model_runs_answer_503_and_nothing_is_created(tmp_path):
 
 def test_every_role_in_the_fixture_is_a_real_role():
     assert {t.role.value for t in TOKENS.values()} == {"admin", "qa_lead", "developer", "viewer"}
+
+
+# --- code scanning through the API -----------------------------------------------------------
+def test_code_scope_needs_a_target_with_a_repository(api):
+    target = api.make_target()
+    r = api.start_run(target, scope=["code"])
+    assert r.status_code == 422 and "repo_url" in r.json()["detail"]
+
+
+def test_only_public_github_urls_are_accepted_as_a_repository(api):
+    body = {
+        "name": "x",
+        "base_url": "https://x.test",
+        "environment": "test",
+        "repo_url": "https://evil.com/a/b",
+    }
+    assert api.client.post("/targets", json=body, headers=auth("tok-admin")).status_code == 422
+
+
+def test_code_only_run_completes_through_the_api(tmp_path):
+    from qa_agent.tools.repo_scanner import make_repo_scanner
+    from tests.unit.test_code_scan import BAD_APP, copy_clone, make_repo
+
+    repo = make_repo(tmp_path / "src", {"app.py": BAD_APP})
+    env = build_api_env(tmp_path / "data", repo_tool=make_repo_scanner(clone=copy_clone(repo)))
+    try:
+        target = env.make_target(repo_url="https://github.com/acme/shop")
+        assert env.client.get("/targets", headers=auth("tok-lead")).json()[0]["repo_url"]
+        created = env.start_run(target, scope=["code"])
+        assert created.status_code == 201, created.text
+        env.wait()
+        run = env.run(created.json()["id"])
+        assert run["status"] == "complete" and run["verdict"] == "not_ready"
+        report = env.client.get(f"/runs/{run['id']}/report", headers=auth("tok-lead")).json()
+        assert report["report"]["scoreboard"]["failed"] >= 1
+    finally:
+        env.client.__exit__(None, None, None)
+
+
+def test_frames_endpoint_needs_a_lead_and_returns_only_newer_screenshots(api):
+    from qa_agent.tools.frames import FRAMES
+
+    target = api.make_target()
+    run_id = api.start_run(target).json()["id"]
+    api.wait()
+    FRAMES.add(run_id, b"\xff\xd8x", label="one", ok=True)
+    FRAMES.add(run_id, b"\xff\xd8y", label="two", ok=None)
+    got = api.client.get(f"/runs/{run_id}/frames", headers=auth("tok-lead")).json()
+    assert [f["label"] for f in got["frames"]] == ["one", "two"]
+    newer = api.client.get(
+        f"/runs/{run_id}/frames?after={got['frames'][0]['seq']}", headers=auth("tok-lead")
+    ).json()
+    assert [f["label"] for f in newer["frames"]] == ["two"]
+    assert api.client.get(f"/runs/{run_id}/frames", headers=auth("tok-view")).status_code == 403

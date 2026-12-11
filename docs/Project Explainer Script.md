@@ -31,9 +31,9 @@ Project mein **8 kirdaar (roles)** hain. Socho ke ek chhoti QA team hai:
 |---|---|---|---|
 | 1 | **Planner** | Request padh kar test plan banata hai, sab se khatarnak cheez pehle | Kaam karta hai |
 | 2 | **API Tester** | Plan ke mutabiq API tests likhta aur chalata hai | Kaam karta hai |
-| 3 | **Functional Tester** | Browser mein website ke buttons aur forms check karega | Abhi nahi bana (report mein "not tested" likhta hai) |
-| 4 | **Security Tester** | Security ke masail dhoondega | Abhi nahi bana |
-| 5 | **Performance Tester** | Speed aur load check karega | Abhi nahi bana |
+| 3 | **Functional Tester** | **Asli browser (Chromium)** mein website chalata hai: page kholta hai, click karta hai, form bharta hai, text dekhta hai | Kaam karta hai |
+| 4 | **Security Tester** | Mehfooz (sirf padhne wale) checks: HTTPS, security headers, cookie flags, public `.env`/`.git`, error mein andar ki maloomat | Kaam karta hai |
+| 5 | **Performance Tester** | Page ya API ko kuch baar chala kar jawab ka waqt napta hai aur limit se milata hai | Kaam karta hai |
 | 6 | **Analyst** | Fail hue tests ko findings (masail) mein jodta hai | Kaam karta hai |
 | 7 | **Writer** | Saaf, aasan zubaan mein report likhta hai | Kaam karta hai |
 | 8 | **Reviewer** | Report check karta hai: bina saboot koi daawa to nahi? mushkil lafz to nahi? | Kaam karta hai |
@@ -41,7 +41,8 @@ Project mein **8 kirdaar (roles)** hain. Socho ke ek chhoti QA team hai:
 Inke ilawa do aam (bina AI) hissay hain: **Approval Gate** (insaan "haan/na" kehta hai) aur
 **Collect/Finalise** (nateeje jama karna aur report save karna).
 
-> **Sach batayein:** 8 mein se **5 kaam karte hain**, 3 tester abhi placeholder hain.
+> **Sach batayein:** **saaray 8 kirdaar kaam karte hain**. Lekin teeno naye tester abhi *pehla version* hain
+> (neeche section 5 mein hadd likhi hai).
 
 ---
 
@@ -56,6 +57,9 @@ Admin website ko "allowlist" mein daalta hai. Jo site allowlist mein nahi, syste
 **Qadam 2: Run shuru karo.**
 QA lead batata hai: kya test karna hai (abhi API), aur budget kitna (kitne tokens, kitni calls).
 
+**Qadam 2.5: Recon: pehle site dekhna.**
+Plan se pehle agent site ka home page aur kuch links parhta hai (sirf padhne wali requests): kaun se pages, forms aur buttons asal mein hain. Isse planner mann-ghadat pages ke tests nahi likhta.
+
 **Qadam 3: Planner plan banata hai.**
 AI test cases likhta hai: jaise "login ke baghair admin page nahi khulna chahiye" (sab se zyada khatarnak),
 phir "items ki list aani chahiye" (kam khatarnak). Code check karta hai ke plan scope ke andar hai.
@@ -64,10 +68,13 @@ phir "items ki list aani chahiye" (kam khatarnak). Code check karta hai ke plan 
 Run ruk jata hai. Aap plan dekhte hain. Approve karo to aage badhta hai, reject karo to dobara plan
 banta hai (zyada se zyada 3 baar).
 
-**Qadam 5: Tester tests chalata hai.**
-AI har test case ke liye ek chhota check likhta hai (jaise: `GET /api/admin`, ummeed `401`).
-Phir **code** woh request website ko bhejta hai, jawab dekhta hai, aur pass/fail tay karta hai.
+**Qadam 5: Chaar tester ek saath tests chalate hain.**
+Har tester ke liye AI sirf ek chhota check likhta hai, phir **code** use chalata hai aur pass/fail tay karta hai.
 AI khud kuch nahi bhejta.
+- **API:** `GET /api/admin`, ummeed `401`.
+- **Functional:** asli browser mein "Search box mein 'shoes' likho, Go dabao, 'Results' dikhna chahiye".
+- **Security:** "security headers aur cookie flags dekho", code khud check karta hai.
+- **Performance:** home page 5 baar chalao, sab se sust jawab 2 second se kam hona chahiye.
 
 **Qadam 6: Analyst masail banata hai.**
 Jo tests fail hue, unhein findings mein jodta hai. Severity (critical/high/medium/low) aur saboot
@@ -83,8 +90,9 @@ agle qadam, aur neeche developer ki tafseel. HTML mein download ho sakti hai.
 
 ### Ek zaroori sach
 
-> "Abhi system **API testing** hi karta hai. Planner ko website ki API ka naqsha (jaise OpenAPI file)
-> nahi milta, to woh raste andaza lagata hai. Asli use ke liye yeh file attach karna agla kaam hai."
+> "Planner ab plan se pehle site dekhta hai (recon), to asli pages ke tests likhta hai. Phir bhi jahan andaza lagana pare,
+> woh test '(assumed)' likha hota hai, aur andaze par fail hua test kabhi 'Verified' finding nahi banta.
+> JavaScript se bani badi sites aur login ke peeche ke pages abhi nahi dekh pata."
 
 ---
 
@@ -116,20 +124,22 @@ Pehle **code ke rules**: verdict likha hai? saboot ke bagair "Verified" to nahi?
 nazuk masail dekhta hai. Fail ho to wapas writer ke paas (max 3 baar).
 
 ### D) Project ka apna test
-- **183 automatic tests** pass hote hain, aur har safety rule ka alag test hai.
+- **210 automatic tests** pass hote hain (asli Chromium ke 6 tests bhi), aur har safety rule ka alag test hai.
 - Ruff (code ki safai) clean hai.
 - **Crash resume:** run beech mein toot jaye to restart par wahin se dobara chalta hai, kaam dohrata nahi.
-- **Live test:** asli Groq AI ke saath poora run chala (nakli dukaan par): 28 second, 24 calls, report pehle round mein pass.
+- **Live test:** asli Groq AI + asli browser ke saath chaaron testers ek local demo website par chale (jis mein jaan boojh kar kamzoriyan thin). Security tester ne public `.env` file, unsafe cookie aur missing security headers pakde, aur report mein critical finding bani.
 
 ---
 
 ## 5. Abhi kya kaam karta hai, aur kya baqi hai (30 second)
 
-**Kaam karta hai:** safety, planning, API tests, analysis, report, review, database, crash resume,
-Groq (free) aur Claude ka adapter (Claude abhi live test nahi hua).
+**Kaam karta hai:** safety, planning, **chaaron tester (API, browser, security, performance)**, analysis, report, review,
+database, crash resume, Groq (free) aur Claude ka adapter (Claude abhi live test nahi hua).
 
-**Baqi hai:** React UI, browser/security/performance tester, OpenAPI se behtar planning,
-PDF/Word export, asli website par test.
+**Hadd (pehla version):** browser tester login nahi kar sakta aur screenshot nahi leta; security sirf passive checks hain
+(koi scanner ya hamla nahi); performance sirf latency probe hai, load test nahi (load se site gir sakti hai).
+
+**Baqi hai:** React UI, plan se pehle site dekhna (recon), PDF/Word export, asli (bahari) website par test.
 
 ---
 
@@ -155,6 +165,6 @@ baqi tester aur OpenAPI planning hain.
 
 1. Request do, plan banao, approve karo, tests chalao, report lo.
 2. AI likhta hai, **code faisla karta hai**.
-3. 8 roles hain, **5 kaam karte hain**, 3 baqi hain.
+3. 8 roles hain aur **saare kaam karte hain** (teeno naye tester pehla version hain).
 4. Har call **safety wrapper** se guzarti hai, allowlist ke bahar kuch nahi.
 5. Jo test nahi hua, report mein saaf likha hota hai.

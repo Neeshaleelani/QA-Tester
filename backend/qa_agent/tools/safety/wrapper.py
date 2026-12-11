@@ -46,6 +46,7 @@ class ToolRequest:
     method: str = "GET"
     body: str | None = None
     credentials_ref: str | None = None  # a vault *name*, never the secret
+    timeout_s: float | None = None  # overrides the wrapper default for slow tools
 
 
 @dataclass(frozen=True)
@@ -97,6 +98,9 @@ class RunContext:
     allowed_hosts: frozenset[str]
     budget: RunBudget
     allow_destructive: bool = False
+    # Hosts only the repository tool may reach (for example github.com). Never usable by
+    # the site testers, whose calls are checked against ``allowed_hosts`` alone.
+    repo_hosts: frozenset[str] = frozenset()
     stop_event: threading.Event = field(default_factory=threading.Event)
 
     @property
@@ -166,7 +170,10 @@ class SafetyWrapper:
         content = self._scrub(raw.content, secret)  # 7
         summary = self._scrub(raw.summary, secret)[:SUMMARY_MAX_CHARS]
         ref = self._evidence.save(ctx.run_id, raw.kind, content.encode("utf-8"), summary)  # 8
-        self._log(ctx, agent, "tool_call", request, started, output={"evidence_id": ref.id})  # 9
+        observed = {"status": raw.facts["status"]} if "status" in raw.facts else {}
+        self._log(
+            ctx, agent, "tool_call", request, started, output={"evidence_id": ref.id, **observed}
+        )  # 9
         facts = redact_value(raw.facts)
         return ToolOutcome(
             summary=summary, evidence_id=ref.id, facts=facts, attempts=attempts
@@ -177,7 +184,8 @@ class SafetyWrapper:
         if not ctx.is_active:
             raise RunNotActive("run was stopped")
         ctx.budget.ensure_room()
-        host = check_host_allowed(request.url, ctx.allowed_hosts)
+        hosts = ctx.repo_hosts if request.tool == "repo_scanner" else ctx.allowed_hosts
+        host = check_host_allowed(request.url, hosts)
         check_action_allowed(request.method, request.url, request.body, ctx.allow_destructive)
         self._rate_limiter.acquire(host)
 
@@ -191,9 +199,11 @@ class SafetyWrapper:
             try:
                 future = self._pool.submit(tool_fn, request, secret)
                 try:
-                    return future.result(timeout=self._timeout_s), attempt + 1
+                    return future.result(timeout=request.timeout_s or self._timeout_s), attempt + 1
                 except FutureTimeout as exc:
-                    raise TransientToolError(f"timed out after {self._timeout_s}s") from exc
+                    raise TransientToolError(
+                        f"timed out after {request.timeout_s or self._timeout_s}s"
+                    ) from exc
             except TransientToolError as exc:
                 last_error = str(exc)
                 if attempt < self._max_retries:

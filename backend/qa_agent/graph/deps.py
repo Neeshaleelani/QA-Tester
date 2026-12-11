@@ -21,6 +21,9 @@ class GraphDeps:
     wrapper: SafetyWrapper
     events: EventSink
     http_tool: ToolFn
+    recon: bool = True  # look at the site before planning
+    browser_tool: ToolFn | None = None  # None -> functional tests are reported as not tested
+    repo_tool: ToolFn | None = None  # None -> code scanning is unavailable
     contexts: dict[str, RunContext] = field(default_factory=dict)
     report_store: ReportStore = field(default_factory=InMemoryReportStore)
 
@@ -31,6 +34,7 @@ class GraphDeps:
         allowed_hosts: frozenset[str],
         *,
         allow_destructive: bool = False,
+        repo_hosts: frozenset[str] = frozenset(),
     ) -> RunContext:
         """Create the guard for a run. Refuses a target that is not allowlisted (TR-05).
 
@@ -46,6 +50,7 @@ class GraphDeps:
                 tool_call_budget=request.budgets.tool_call_budget,
             ),
             allow_destructive=allow_destructive,
+            repo_hosts=repo_hosts,
         )
         self.contexts[run_id] = ctx
         return ctx

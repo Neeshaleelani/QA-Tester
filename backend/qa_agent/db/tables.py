@@ -57,6 +57,7 @@ class TargetRow(Base):
     allow_destructive: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=False)
     auth_secret_ref: Mapped[str | None] = mapped_column(sa.Text)  # a vault NAME, never the secret
     notes: Mapped[str | None] = mapped_column(sa.Text)
+    repo_url: Mapped[str | None] = mapped_column(sa.Text)  # public GitHub repo for code scanning
     created_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), default=_now)
 
 

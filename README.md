@@ -6,7 +6,7 @@ kinds of people can read:
 - **Managers** get the answer first: *Ready to ship? Yes / Not yet / Not ready*, in plain English.
 - **Developers** get the detail after it: steps to reproduce, evidence, likely cause.
 
-Design documents live in [docs/](docs/). We build **Release 1 (MVP)** from the Product Requirements.
+Design documents live in [docs/](docs/) (see the [document index](#design-documents) below). We build **Release 1 (MVP)** from the Product Requirements.
 
 ---
 
@@ -16,9 +16,13 @@ Think of a small QA team where each member has one job:
 
 | Member | Job | Who does the work |
 | --- | --- | --- |
-| **Planner** | Reads your request and writes a test plan, riskiest things first | AI model |
+| **Recon** | Looks at the site first (home page and a few links): pages, forms, buttons | Plain code, read-only |
+| **Planner** | Writes a test plan from what Recon saw, riskiest things first (max 15 tests) | AI model |
 | **You (approval)** | Look at the plan and say "go" or "no" | Human |
-| **Testers** | Run the tests (today: API tests) | AI writes the check, code runs it |
+| **API tester** | Sends requests and checks the answers | AI writes the check, code runs it |
+| **Functional tester** | Uses the site in a **real browser** (open, click, type, see text) | AI writes the steps, code drives Chromium |
+| **Security tester** | Safe read-only checks: HTTPS, security headers, cookies, exposed `.env`/`.git`, error leaks | AI picks the checks, fixed code runs them |
+| **Performance tester** | Times a page or API a few times and compares with a limit | AI sets the limit, code measures |
 | **Analyst** | Looks at what failed and groups it into findings | AI proposes, code decides |
 | **Writer** | Writes the plain-English report | AI model |
 | **Reviewer** | Checks the report for unsupported claims and hard words | Code rules + AI |
@@ -34,17 +38,18 @@ Think of a small QA team where each member has one job:
 
 ```mermaid
 flowchart TD
-    U([You: test my shop's API]) --> P["<b>Planner</b><br/>writes a test plan,<br/>riskiest areas first"]
+    U([You: test my site]) --> RC["<b>Recon</b><br/>reads the home page and links:<br/>real pages, forms, buttons"]
+    RC --> P["<b>Planner</b><br/>writes a test plan from what is<br/>really there, riskiest first"]
     P --> G{{"<b>Approval gate</b> (optional)<br/>run pauses until you decide"}}
     G -- "reject: re-plan (max 3, then stop)" --> P
     G -- approve --> T
 
     subgraph T["Testers run in parallel, each through the safety wrapper"]
         direction LR
-        A1["API<br/>works today"]
-        A2["Functional<br/>coming"]
-        A3["Security<br/>coming"]
-        A4["Performance<br/>coming"]
+        A1["API<br/>requests and status"]
+        A2["Functional<br/>real browser"]
+        A3["Security<br/>safe read-only checks"]
+        A4["Performance<br/>latency probe"]
     end
 
     T --> C["<b>Collect</b><br/>gather every result"]
@@ -61,12 +66,12 @@ flowchart TD
     classDef soon fill:#ffffff,stroke:#999999,color:#666666,stroke-dasharray: 4 3;
     class U,G,OUT human;
     class P,W,R ai;
-    class C,AN,F,A1 code;
-    class A2,A3,A4 soon;
+    class RC code;
+    class C,AN,F,A1,A2,A3,A4 code;
 ```
 
 Colour key: **dark maroon** = the AI writes or judges here, **cream** = plain code,
-**green** = a human or the final output, **dashed grey** = not built yet.
+**green** = a human or the final output.
 
 ### The life of a run
 
@@ -124,10 +129,23 @@ sequenceDiagram
     API-->>L: verdict first, then findings
 ```
 
-**In one sentence:** *request → plan → you approve → tests run → findings → report → review → done.*
+**In one sentence:** *request → look at the site → plan → you approve → tests run → findings → report → review → done.*
 
-If a tester is not built yet (browser, security, performance), the report says
-**"not tested"** with a reason. It never pretends.
+All four testers work. If something cannot be tested (for example the browser is not
+installed, a click is blocked as destructive, or the site is unreachable), the report says
+**"not tested"** with the reason. It never pretends.
+
+### What each tester will and will not do
+
+| Tester | Does | Never does |
+| --- | --- | --- |
+| API | Any allowed request; compares the status; repeats a failure twice to spot flaky tests | DELETE, bulk or destructive calls |
+| Functional | Real Chromium, fresh and isolated per test; steps: click, fill, expect text/URL/title; fails on JavaScript errors | Click Delete / Pay / Buy / Checkout; load anything from a host that is not allowlisted (it is blocked and reported) |
+| Security | 8 fixed checks (see below); judged by code, so no false claims | Attack, fuzz, guess passwords or send credentials |
+| Performance | 3 to 10 sequential requests; min, median, p95, max versus a limit | Load testing: that could take a site down |
+
+Security checks: `https`, `security_headers`, `server_banner`, `cors`, `cookie_flags`,
+`directory_listing`, `error_leak`, `exposed_files`.
 
 ### What the verdict means
 
@@ -143,7 +161,7 @@ If a tester is not built yet (browser, security, performance), the report says
 
 ```mermaid
 flowchart TB
-    UI["<b>React UI</b> (planned)<br/>login, targets, new run, approve plan,<br/>live progress, report"]
+    UI["<b>React UI</b> (built, served by FastAPI)<br/>login, new run, approve plan,<br/>live progress, report"]
     API["<b>FastAPI</b><br/>REST routes, bearer-token auth<br/>roles: admin, qa_lead, developer, viewer"]
     SVC["<b>RunService</b><br/>runs the graph in the background,<br/>saves progress after every step,<br/>resumes unfinished runs after a crash"]
 
@@ -178,11 +196,9 @@ flowchart TB
     classDef maroon fill:#450C3F,stroke:#450C3F,color:#F5FBDA;
     classDef cream fill:#F5FBDA,stroke:#450C3F,color:#450C3F;
     classDef green fill:#D9EFBD,stroke:#450C3F,color:#450C3F;
-    classDef soon fill:#ffffff,stroke:#999999,color:#666666,stroke-dasharray: 4 3;
     class AG,LLM,SAFE maroon;
     class API,SVC,GROQ,CL,FK cream;
-    class DB,OBJ,CK,TGT green;
-    class UI soon;
+    class DB,OBJ,CK,TGT,UI green;
 ```
 
 ### Folder map
@@ -193,16 +209,19 @@ backend/qa_agent/
   models/    typed schemas every agent must return (validated at the boundary)
   llm/       LLM interface + Groq, Claude and Fake adapters + provider factory
   prompts/   versioned prompt files (planner.v1.md, api_tester.v1.md, ...)
-  graph/     shared state, routing rules, one file per agent node, graph builder
-  analysis/  findings, verdict, coverage, reviewer rules (plain, testable code)
+  graph/     shared state, routing rules, one file per agent node (recon, code_scan, planner, 5 testers, analyst, writer, reviewer), graph builder
+  analysis/  recon parsing, security/performance/code rules, findings, verdict, coverage, reviewer rules (plain, testable code)
   reports/   HTML template and brand theme (colours checked for readability)
   tools/
     safety/  the single gate every tool call passes through
     http_client.py  the HTTP tool (never follows redirects)
+    browser.py      real Chromium (Playwright), one shared instance
+    repo_scanner.py shallow read-only clone of a public GitHub repo, then scan
   db/        tables, repositories (all SQL), SQL-backed adapters
   storage/   object store for evidence and exported reports (hash-checked)
   services/  RunService: background runs, saved progress, crash resume
   api/       REST routes, bearer-token auth, role checks
+frontend/src/  React UI: views (Login, Home, Run, Report) and components
 ```
 
 ### Why it is safe to point at a real system
@@ -225,7 +244,9 @@ report lists whatever did not run.
 
 ---
 
-## 4. The UI flow (React, planned for Step 7b)
+## 4. The UI flow (React, built)
+
+Full detail in the [UI/UX Brief](docs/UI%20UX%20Brief.md).
 
 The screens map one-to-one onto API calls that already exist, so the UI is a thin layer.
 Palette: Maroon `#450C3F`, Sage `#B9D175`, Mint `#D9EFBD`, Cream `#F5FBDA`.
@@ -261,6 +282,27 @@ actual, evidence, likely cause).
 
 ---
 
+### Run the UI
+
+```
+cd frontend
+npm install
+npm run build        # creates frontend/dist
+cd ../backend
+uv run uvicorn qa_agent.main:app --port 8000
+```
+
+Open http://127.0.0.1:8000/ and paste a token from `QA_API_TOKENS`. One process serves both the API and the UI.
+For the scripted demo (no AI key needed): `uv run python -m scripts.demo_server`, then open http://127.0.0.1:8001/ with token `demo-admin`.
+While an analysis runs, the UI shows the agent team lighting up, tests flipping to pass/fail live, a request-speed chart, the site map found by Recon and a live activity log.
+
+### Code scan (optional, no AI tokens)
+
+Give a target a public GitHub repository (`repo_url`) and tick **Code** to also test the source code, next to the black-box tests or on its own.
+A shallow read-only copy is cloned, scanned by plain code (never executed) and deleted. Eight fixed checks: secrets, dangerous calls (`eval`, shell, `pickle`), SQL built from strings, debug/open-CORS/TLS-off settings, weak hashes, write endpoints with no visible login check, unlocked dependencies, project hygiene. Python only for now.
+Every problem has a file and line number, and secret values are masked before anything is saved. The route-protection check is a pattern guess, so its findings are always marked Suspected. Routes found in the code are also given to the planner, so the live API tests can target real paths. A code-only run uses no model for planning.
+Limits: static patterns only (no business-logic bugs, no vulnerability database), public repos only, no database access.
+
 ## 5. Get it running
 
 All commands run from `backend/`. There is no `requirements.txt` and no manual virtualenv:
@@ -275,12 +317,31 @@ uv run ruff check . && uv run ruff format .  # lint + format
 uv add <package>                             # add a dependency
 ```
 
+### Test any small website in one command (light on your PC)
+
+```bash
+uv run python -m scripts.test_site https://your-small-site.example
+uv run python -m scripts.test_site https://site.example --approve      # you approve the plan first
+uv run python -m scripts.test_site https://site.example --no-browser   # even lighter (skips Chromium)
+```
+
+It looks at the site, plans, tests, and opens the report. About 1 to 2.5 minutes, no server to
+start. **Only test sites you own or may test**; practice sites such as
+`https://the-internet.herokuapp.com` exist for this. The step-by-step presentation and
+low-memory tips are in [docs/Demo Guide.md](docs/Demo%20Guide.md).
+
+How it stays light: one shared Chromium (closed after 45 s idle), images/fonts/video not
+downloaded, one test at a time, at most 15 tests per run, one request per 0.4 s to the site.
+
 ### Try it without any API key
 
 ```bash
 uv run python -m scripts.demo_server    # http://127.0.0.1:8001/docs  (scripted model, fake shop)
 uv run python -m scripts.demo_report    # writes out/sample_report.html
 ```
+
+The functional tester needs a browser, installed once: `uv run playwright install chromium`.
+Without it the server still works and functional tests are reported as "not tested".
 
 In `/docs` press **Authorize** and paste a demo token (`demo-lead`, `demo-admin`, ...).
 
@@ -295,6 +356,9 @@ In `/docs` press **Authorize** and paste a demo token (`demo-lead`, `demo-admin`
 3. Start the server. `GET /health` should show `"llm_configured": true`.
 4. Full run against a fake shop (no real site touched): `uv run python -m scripts.live_run`
    then open `out/live_report.html`.
+5. **All four testers on a real local website** (real model, real browser; the demo site has
+   planted weaknesses the security tester should find): `uv run python -m scripts.live_site`
+   then open `out/live_site_report.html`. Takes about 2 minutes and uses real tokens.
 
 **Switching models later** needs no code change: `QA_LLM_PROVIDER=auto|groq|anthropic|none`.
 `auto` uses Groq if a Groq key exists, otherwise Claude if `QA_ANTHROPIC_API_KEY` is set.
@@ -319,14 +383,41 @@ a crash or restart resumes from its last checkpoint on the next start.
 - [x] Step 5: analyst, writer/reviewer loop, HTML report
 - [x] Step 6: run API and persistence (SQLite, checkpoints, crash recovery)
 - [x] Step 7a: model adapters: **Groq** (verified with a live full run) and **Claude** (fake-client tests only, not yet run live)
-- [ ] Step 7b: React UI (maroon and green palette)
+- [x] Step 7c: the three remaining testers: **functional** (real Chromium via Playwright), **security**, **performance**. Verified with a live run on a local demo site.
+- [x] Step 7b: React UI (maroon and green palette): login, new analysis, live run view with browser screenshots, report with evidence
+- [x] Recon (reads the site before planning) and Code scan (static scan of a public GitHub repo)
+- [x] Design documents rewritten to match the code (see below)
 
 Known limits (none are hidden; the report shows them as "not tested" where relevant):
 
-- Only the **API tester** works. Browser (functional), security and performance testers are placeholders.
-- The planner has **no description of the target's API**, so it guesses paths. Real use needs
-  an API description (for example an OpenAPI file) attached to the target.
+- All four testers work, but they are **first versions**: the browser tester has a small step
+  vocabulary and cannot log in yet (secrets are never typed into pages); screenshots are shown live
+  during a run but are not yet saved as report evidence; security is passive checks only (no scanner); performance is a probe, not a load test.
+- The planner now sees the site first (Recon reads the home page and up to 4 links), so it
+  plans real pages. Sites built entirely by JavaScript show little HTML; Recon says so and the
+  planner plans fewer, broader tests. Pages behind a login are not seen (no OpenAPI import yet).
+- When the planner still has to guess, it marks the test "(assumed)". A failed guess can
+  **never** become a Verified finding: the feature may simply not exist. It is shown as Suspected.
+- Real-world check: against the public practice site the-internet.herokuapp.com the agent found
+  true problems (no security headers, unsafe cookies) in about 2 minutes. Performance numbers
+  from a distant site are pessimistic because every request opens a fresh connection.
 - PDF and Word export are not built (HTML export works). Re-run a finding and compare runs are Release 2.
 - Storage is SQLite with no migrations yet; the design documents call for Postgres.
 - Stopping a run does not cancel a model call that is already in flight.
 - Free-tier models follow strict formats less reliably than Claude, so expect an occasional retry.
+
+---
+
+## Design documents
+
+All live in [docs/](docs/). The Markdown files match the code as built and carry Mermaid diagrams; the PDFs are the original proposals.
+
+| Document | What it covers |
+| --- | --- |
+| [High Level Design](docs/High%20Level%20Design.md) | Goals, system context, components, agent graph, end-to-end flow, deployment, gaps against the original design |
+| [Low Level Design](docs/Low%20Level%20Design.md) | Module map, graph state, node specs, routing table, safety pipeline, tools, rules, RunService, API, LLM layer, tests |
+| [Backend Schema](docs/Backend%20Schema.md) | ER diagram, every table and column, stored JSON shapes, differences from the Postgres design |
+| [Technical Requirements](docs/Technical%20Requirements.md) | TR-01 to TR-14 with build status, non-functional targets, stack, config, risks, acceptance criteria |
+| [UI/UX Brief](docs/UI%20UX%20Brief.md) | Principles, palette, screen map, user flow, report and live-run design, accessibility, UI backlog |
+| [Demo Guide](docs/Demo%20Guide.md) and [Project Explainer Script](docs/Project%20Explainer%20Script.md) | How to present the project |
+| Original PDFs (`docs/*.pdf`) | The first proposals, including Product Requirements |

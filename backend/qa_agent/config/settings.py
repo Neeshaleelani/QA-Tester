@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
 
     worker_threads: int = 4
+    # Light mode skips images, video and fonts in the test browser (saves memory and time).
+    # Turn it off to see pages fully drawn in the live screenshots.
+    browser_light: bool = True
     tool_timeout_s: float = 30.0
     rate_limit_interval_s: float = 0.2  # minimum gap between calls to one host
 

@@ -55,3 +55,19 @@ def check_action_allowed(method: str, url: str, body: str | None, allow_destruct
             raise ActionBlocked(f"bulk/destructive endpoint blocked: {path}")
         if body and _DESTRUCTIVE_BODY.search(body):
             raise ActionBlocked("destructive statement in request body blocked")
+
+
+# Buttons/links a browser test must not press: they change or destroy real data or spend money.
+_DESTRUCTIVE_UI = re.compile(
+    r"\b(delete|remove|destroy|purge|wipe|drop|deactivate|close account|unsubscribe|"
+    r"pay|buy|purchase|place order|confirm order|checkout)\b",
+    re.IGNORECASE,
+)
+
+
+def check_ui_step_allowed(action: str, target: str | None, allow_destructive: bool) -> None:
+    """Block browser clicks on destructive or paying controls unless the target allows them."""
+    if allow_destructive or action != "click" or not target:
+        return
+    if _DESTRUCTIVE_UI.search(target):
+        raise ActionBlocked(f"clicking '{target}' is blocked: it looks destructive or spends money")

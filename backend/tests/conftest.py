@@ -78,7 +78,9 @@ class ApiEnv:
         return self.client.get(f"/runs/{run_id}", headers=auth(token)).json()
 
 
-def build_api_env(data_dir, *, llm_handlers=None, configured=True, tokens=TOKENS, **settings_kw):
+def build_api_env(
+    data_dir, *, llm_handlers=None, configured=True, tokens=TOKENS, repo_tool=None, **settings_kw
+):
     llm = scripted_llm(**(llm_handlers or {}))
     tool, seen = fake_http_tool()
     settings = Settings(
@@ -88,6 +90,8 @@ def build_api_env(data_dir, *, llm_handlers=None, configured=True, tokens=TOKENS
         settings,
         llm=llm if configured else None,
         http_tool=tool,
+        repo_tool=repo_tool,
+        recon=False,
         secrets=StaticSecretProvider({"shop-login": SECRET}),
     )
     client = TestClient(app)

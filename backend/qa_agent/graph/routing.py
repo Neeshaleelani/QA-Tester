@@ -19,6 +19,7 @@ TESTER_NODES: dict[TestType, str] = {
     TestType.API: "api",
     TestType.SECURITY: "security",
     TestType.PERFORMANCE: "performance",
+    TestType.CODE: "code",
 }
 
 

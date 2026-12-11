@@ -26,6 +26,7 @@ from qa_agent.db.repositories import FINISHED, Repositories
 from qa_agent.models.enums import RunStatus
 from qa_agent.services.run_service import NewRun, RunService, ServiceError
 from qa_agent.storage.object_store import IntegrityError, ObjectStore, read_verified
+from qa_agent.tools.frames import FRAMES
 
 router = APIRouter()
 
@@ -105,6 +106,19 @@ def get_run(run_id: str, r: Repos, _: auth.User = auth.AS_ANY):
     return detail
 
 
+@router.get("/runs/{run_id}/frames", tags=["runs"])
+def run_frames(
+    run_id: str,
+    r: Repos,
+    after: int = Query(0, ge=0, description="Only screenshots with a larger sequence number"),
+    _: auth.User = auth.AS_LEAD,
+):
+    """Recent browser screenshots of the run, for the live view. Kept in memory only."""
+    _run_or_404(r, run_id)
+    frames = FRAMES.since(run_id, after)
+    return {"frames": frames, "latest": frames[-1]["seq"] if frames else after}
+
+
 @router.get("/runs/{run_id}/events", tags=["runs"])
 def run_events(
     run_id: str,
@@ -127,6 +141,8 @@ def run_events(
                     "agent": e.agent,
                     "event_type": e.event_type,
                     "tool_name": e.tool_name,
+                    "input": e.input,
+                    "output": e.output,
                     "latency_ms": e.latency_ms,
                     "error": e.error,
                     "created_at": e.created_at.isoformat(),

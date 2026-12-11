@@ -35,7 +35,7 @@ def main() -> int:
         rate_limit_interval_s=0,
     )
     tool, seen = fake_http_tool()
-    app = create_app(settings, http_tool=tool)  # llm=None -> built from .env
+    app = create_app(settings, http_tool=tool, recon=False)  # llm=None -> built from .env
     with TestClient(app) as client:
         health = client.get("/health").json()
         print("model configured:", health["llm_configured"], "| provider:", settings.llm_provider)
@@ -86,11 +86,10 @@ def main() -> int:
 
         report = client.get(f"/runs/{run_id}/report", headers=HEADERS)
         if report.status_code == 200:
-            body = report.json()
-            print("verdict:", body.get("verdict"))
-            print("headline:", (body.get("narrative") or {}).get("headline"))
-            print("findings:", len(body.get("findings", [])), "| notices:", body.get("notices"))
-            print("unresolved issues:", body.get("unresolved_issues"))
+            body = report.json()["report"]
+            print("verdict:", body["verdict"], "| scoreboard:", body["scoreboard"])
+            print("findings:", len(body["findings"]), "| notices:", body["notices"])
+            print("unresolved issues:", body["unresolved_issues"])
         html = client.get(f"/runs/{run_id}/report/export?format=html", headers=HEADERS)
         if html.status_code == 200:
             out = Path("out/live_report.html")
